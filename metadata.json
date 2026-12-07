@@ -1,6 +1,0 @@
-{
-  "name": "Small Magic",
-  "description": "First-person 3D painted meadow wizard sandbox and 1v1 AI duel game for Android.",
-  "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
-}
