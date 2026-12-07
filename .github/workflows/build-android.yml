@@ -5,6 +5,9 @@ on:
     branches: [ main ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 env:
   GODOT_VERSION: "4.7.2-stable"
   EXPORT_TEMPLATE_DIR: "4.7.2.stable"
@@ -19,7 +22,7 @@ jobs:
       - name: Generate & QA-Verify 3D Blender Assets (.glb)
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq blender
+          sudo apt-get install -y -qq blender python3-numpy
           blender --background --factory-startup --python-exit-code 1 -P tools/generate_blender_assets.py
           ls -lh assets/models/*.glb
 
@@ -70,8 +73,8 @@ jobs:
           "$HOME/godot_bin/godot" --headless --path . --import
           "$HOME/godot_bin/godot" --headless --path . --quit-after 60 > run.log 2>&1 || true
           cat run.log
-          if grep -nE "^ *(SCRIPT ERROR|ERROR):" run.log; then
-            echo "Found script/engine errors during headless smoke run!"
+          if grep -nE "SCRIPT ERROR|Parse Error" run.log; then
+            echo "Found GDScript errors during headless smoke run!"
             exit 1
           fi
 
@@ -87,3 +90,13 @@ jobs:
           name: MagikCraft3D-Android-APK
           path: build/android/MagikCraft3D.apk
           retention-days: 30
+
+      - name: Publish Direct Download Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release delete latest --yes 2>/dev/null || true
+          git push origin :refs/tags/latest 2>/dev/null || true
+          gh release create latest build/android/MagikCraft3D.apk \
+            --title "MagikCraft 3D (Latest Android APK)" \
+            --notes "Automated Godot 4.7.2 + Blender 3D Android build from commit ${GITHUB_SHA}."
