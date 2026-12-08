@@ -14,7 +14,8 @@ var spell_executor: SpellExecutor
 var joystick_vector: Vector2 = Vector2.ZERO
 
 var _visual_root: Node3D
-var _animator: MageAnimator
+var _animator: CharacterAnimationController
+var _health: HealthComponent
 var _blink_cd_left: float = 0.0
 var _invuln_timer: float = 0.0
 var _melee_cd_left: float = 0.0
@@ -35,10 +36,15 @@ func _ready() -> void:
 	var col := CollisionShape3D.new()
 	var cap := CapsuleShape3D.new()
 	cap.radius = 0.42
-	cap.height = 1.80
+	cap.height = 1.74
 	col.shape = cap
-	col.position = Vector3(0.0, 0.90, 0.0)
+	col.position = Vector3(0.0, 0.87, 0.0)
 	add_child(col)
+
+	_health = HealthComponent.new()
+	_health.name = "HealthComponent"
+	add_child(_health)
+	_health.setup(GameState.player_max_hp)
 
 	_visual_root = Node3D.new()
 	_visual_root.name = "VisualRoot"
@@ -47,7 +53,7 @@ func _ready() -> void:
 	var model_inst := MAGE_MODEL.instantiate() as Node3D
 	if model_inst:
 		_visual_root.add_child(model_inst)
-		_animator = MageAnimator.new()
+		_animator = CharacterAnimationController.new()
 		add_child(_animator)
 		_animator.bind_model(model_inst)
 		_animator.equip_weapon_scene(GameState.get_active_weapon_model_path())
@@ -61,12 +67,12 @@ func _on_weapon_changed(_weapon_id: String, _style_id: String) -> void:
 
 
 func set_first_person_visibility(is_fpp: bool) -> void:
-	# Hide head/torso in FPP so camera never clips inside the skull, keep arms/weapon visible!
 	if _visual_root == null:
 		return
-	var head := _visual_root.find_child("Head", true, false) as Node3D
-	if head:
-		head.visible = not is_fpp
+	for mesh_name in ["Head_And_Neck", "Head", "Flowing_Hair_Outer", "Flowing_Hair_Inner"]:
+		var n := _visual_root.find_child(mesh_name, true, false) as Node3D
+		if n:
+			n.visible = not is_fpp
 
 
 func trigger_jump() -> void:
@@ -82,6 +88,8 @@ func trigger_blink_dash() -> void:
 		return
 	_blink_cd_left = blink_cooldown
 	_invuln_timer = 0.35
+	if _animator:
+		_animator.trigger_dodge()
 
 	var dir: Vector3 = _get_move_direction()
 	if dir.length_squared() < 0.01 and camera_rig:
@@ -93,7 +101,6 @@ func trigger_blink_dash() -> void:
 	if spell_executor:
 		spell_executor.spawn_magic_circle(start_pos + Vector3(0.0, 0.15, 0.0), Color(0.30, 0.85, 1.0), 1.25, 0.55, false)
 
-	# Raycast so Blink-Step Dash never teleports through solid walls
 	var space := get_world_3d().direct_space_state
 	var q := PhysicsRayQueryParameters3D.create(
 		start_pos + Vector3(0.0, 1.0, 0.0),
@@ -138,7 +145,6 @@ func trigger_normal_attack() -> void:
 	var hit_center: Vector3 = global_position + fwd * (reach * 0.55) + Vector3(0.0, 1.1, 0.0)
 	_spawn_melee_arc(hit_center, fwd, reach * 0.45)
 
-	# Hit enemies & destructibles with normal melee (ZERO mana cost!)
 	for enemy in get_tree().get_nodes_in_group("enemies"):
 		if enemy is Node3D and enemy.global_position.distance_to(hit_center) <= reach:
 			if enemy.has_method("take_damage"):
@@ -166,6 +172,8 @@ func on_spell_button_up() -> void:
 	_is_holding_cast = false
 	var was_super: bool = _cinematic_triggered
 	_end_hold_cast_visuals()
+	if not was_super and _animator:
+		_animator.trigger_cast_quick()
 	_fire_selected_spell(was_super)
 
 
@@ -196,12 +204,17 @@ func take_damage(amount: float) -> void:
 	if _invuln_timer > 0.0 or _cinematic_triggered:
 		return
 	GameState.damage_player(amount)
+	if _health:
+		_health.apply_damage(amount, global_position)
+	if _animator:
+		_animator.trigger_hit_react()
 	if camera_rig:
 		camera_rig.add_trauma(0.32)
 	if GameState.player_hp <= 0.0:
-		# Respawn cleanly at arena center
 		global_position = Vector3(0.0, 1.5, 8.0)
 		GameState.heal_player_full()
+		if _health:
+			_health.setup(GameState.player_max_hp)
 
 
 func get_blink_cooldown_ratio() -> float:
@@ -232,13 +245,11 @@ func _physics_process(delta: float) -> void:
 	_melee_cd_left = maxf(0.0, _melee_cd_left - delta)
 	GameState.regen_mana(delta)
 
-	# Keyboard shortcuts for desktop testing
 	if Input.is_action_just_pressed("jump"):
 		trigger_jump()
 	if Input.is_action_just_pressed("blink_dash"):
 		trigger_blink_dash()
 
-	# Watch-only cinematic hand-sign charging when holding Cast > 0.25s
 	if _is_holding_cast:
 		_hold_time += delta
 		if not _cinematic_triggered and _hold_time >= 0.25:
@@ -257,7 +268,6 @@ func _physics_process(delta: float) -> void:
 					2.4,
 					false
 				)
-		# Auto-release dramatic supercharged spell after 1.65s of watch-only hand-sign cutscene
 		if _cinematic_triggered and _hold_time >= 1.65:
 			on_spell_button_up()
 

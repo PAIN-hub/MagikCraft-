@@ -11,14 +11,15 @@ config_version=5
 [application]
 
 config/name="MagikCraft 3D"
-config/description="Stylized Anime Arcane 3D Action RPG with Hand-Sign Cinematics, Destructible Magic, Artifacts, and Boss Battles."
-config/version="2.0.0"
+config/description="Stylized Fantasy Arcane 3D Action RPG with Rigged Characters, Hand-Sign Cinematics, Destructible Magic, Artifacts, and Boss Battles."
+config/version="2.1.0"
 run/main_scene="res://scenes/main.tscn"
 config/features=PackedStringArray("4.7", "Mobile")
 config/icon="res://icon.svg"
 
 [autoload]
 
+PerformanceManager="*res://autoload/performance_manager.gd"
 GameState="*res://autoload/game_state.gd"
 SfxManager="*res://autoload/sfx_manager.gd"
 
