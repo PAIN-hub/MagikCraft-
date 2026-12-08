@@ -35,7 +35,6 @@ def add_mesh_obj(name, bm, mat=None, location=(0, 0, 0), rotation=(0, 0, 0), par
     mesh = bpy.data.meshes.new(name + "_Mesh")
     bm.to_mesh(mesh)
     bm.free()
-    # Smooth shading on polygons for clean stylized look
     for p in mesh.polygons:
         p.use_smooth = True
     obj = bpy.data.objects.new(name, mesh)
@@ -124,7 +123,6 @@ def qa_and_export(filename):
     mesh_objs = [o for o in bpy.context.scene.objects if o.type == "MESH"]
     assert len(mesh_objs) > 0, f"No meshes in {filename}"
     for o in mesh_objs:
-        # Ensure clean geometry & scale
         assert all(abs(s - 1.0) < 1e-4 for s in o.scale), f"Unapplied scale on {o.name}: {o.scale}"
         bm = bmesh.new()
         bm.from_mesh(o.data)
@@ -149,7 +147,6 @@ def qa_and_export(filename):
     print(f"[QA PASS] {filename:26s} | objects={len(mesh_objs):2d} | tris={total_tris:5d} | size={size_kb:6.1f} KB")
 
 
-# 1. Stylized Anime/Arcane Mage Character (articulated parts for procedural animation + hand-signs)
 def build_mage_character():
     clear_scene()
     m_robe = make_mat("M_MageRobe", (0.12, 0.14, 0.30), metallic=0.1, roughness=0.55)
@@ -162,24 +159,18 @@ def build_mage_character():
     root = bpy.data.objects.new("MageRoot", None)
     bpy.context.collection.objects.link(root)
 
-    # Legs (origin at hips z=0.82 so rotation swings naturally)
     add_mesh_obj("LeftLeg", bm_cyl(0.075, 0.09, 0.78, 10, (0, 0, -0.39)), m_boot, (-0.13, 0, 0.80), parent=root)
     add_mesh_obj("RightLeg", bm_cyl(0.075, 0.09, 0.78, 10, (0, 0, -0.39)), m_boot, (0.13, 0, 0.80), parent=root)
-
-    # Lower tunic skirt flare
     add_mesh_obj("TunicSkirt", bm_cyl(0.32, 0.19, 0.56, 14, (0, 0, 0.0)), m_robe, (0, 0, 0.72), parent=root)
 
-    # Torso + Sash + Arcane Core
     torso = add_mesh_obj("Torso", bm_cyl(0.18, 0.22, 0.54, 14, (0, 0, 0.27)), m_robe, (0, 0, 0.92), parent=root)
     add_mesh_obj("GoldBelt", bm_torus(0.20, 0.032, 16, 8, (0, 0, 0.04)), m_trim, (0, 0, 0.0), parent=torso)
     add_mesh_obj("ChestRune", bm_icosphere(0.065, 1, (1.0, 0.4, 1.2), (0, -0.20, 0.34)), m_glow, (0, 0, 0), parent=torso)
 
-    # Flowing Anime Cloak / Scarf behind torso (+Y is back since -Y is front)
     add_mesh_obj("Cloak", bm_cyl(0.34, 0.20, 1.05, 10, (0, 0.16, -0.05)), m_robe, (0, 0, 0.42), (0.14, 0, 0), parent=torso)
     add_mesh_obj("ShoulderPadL", bm_uv_sphere(0.11, 10, 8, (1.2, 1.0, 0.65)), m_trim, (-0.26, 0, 0.48), parent=torso)
     add_mesh_obj("ShoulderPadR", bm_uv_sphere(0.11, 10, 8, (1.2, 1.0, 0.65)), m_trim, (0.26, 0, 0.48), parent=torso)
 
-    # Head + Anime Hair + Glowing Eyes
     head = add_mesh_obj("Head", bm_uv_sphere(0.165, 14, 12, (0.95, 1.0, 1.08), (0, 0, 0.15)), m_skin, (0, 0, 0.56), parent=torso)
     add_mesh_obj("HairCrown", bm_uv_sphere(0.185, 12, 10, (1.02, 1.08, 1.02), (0, 0.02, 0.20)), m_hair, (0, 0, 0), parent=head)
     add_mesh_obj("HairSpikeL", bm_cyl(0.0, 0.075, 0.24, 6, (-0.12, 0.09, 0.08)), m_hair, (0, 0, 0), (0.35, 0, -0.35), parent=head)
@@ -187,14 +178,12 @@ def build_mage_character():
     add_mesh_obj("EyeL", bm_uv_sphere(0.026, 8, 6, (1.1, 0.5, 0.85)), m_glow, (-0.058, -0.15, 0.16), parent=head)
     add_mesh_obj("EyeR", bm_uv_sphere(0.026, 8, 6, (1.1, 0.5, 0.85)), m_glow, (0.058, -0.15, 0.16), parent=head)
 
-    # Articulated Arms + Hands (pivots at shoulder and wrist for hand-signs & weapon swings!)
     left_arm = add_mesh_obj("LeftArm", bm_cyl(0.06, 0.075, 0.48, 10, (0, 0, -0.24)), m_robe, (-0.28, 0, 0.46), parent=torso)
     add_mesh_obj("LeftHand", bm_uv_sphere(0.055, 10, 8, (0.9, 1.1, 1.25)), m_skin, (0, 0, -0.50), parent=left_arm)
 
     right_arm = add_mesh_obj("RightArm", bm_cyl(0.06, 0.075, 0.48, 10, (0, 0, -0.24)), m_robe, (0.28, 0, 0.46), parent=torso)
     right_hand = add_mesh_obj("RightHand", bm_uv_sphere(0.055, 10, 8, (0.9, 1.1, 1.25)), m_skin, (0, 0, -0.50), parent=right_arm)
 
-    # Weapon socket empty at right hand
     sock = bpy.data.objects.new("WeaponSocket", None)
     bpy.context.collection.objects.link(sock)
     sock.parent = right_hand
@@ -203,14 +192,12 @@ def build_mage_character():
     qa_and_export("mage_character.glb")
 
 
-# 2. Staffs (Base + 3 unlockable styles)
 def build_staff(filename, shaft_col, metal_col, crystal_col, ring_count=1):
     clear_scene()
     m_shaft = make_mat("M_StaffShaft", shaft_col, metallic=0.25, roughness=0.42)
     m_metal = make_mat("M_StaffMetal", metal_col, metallic=0.88, roughness=0.22)
     m_cryst = make_mat("M_StaffCrystal", crystal_col, metallic=0.1, roughness=0.15, emission=crystal_col, emission_strength=4.0)
 
-    # Grip at origin (0,0,0), extends along +Z (top) and -Z (bottom)
     add_mesh_obj("Shaft", bm_cyl(0.028, 0.036, 1.75, 10, (0, 0, 0.25)), m_shaft)
     add_mesh_obj("Pommel", bm_icosphere(0.052, 1, (1, 1, 1.3), (0, 0, -0.64)), m_metal)
     add_mesh_obj("CrownCollar", bm_cyl(0.055, 0.085, 0.14, 12, (0, 0, 1.15)), m_metal)
@@ -223,7 +210,6 @@ def build_staff(filename, shaft_col, metal_col, crystal_col, ring_count=1):
     qa_and_export(filename)
 
 
-# 3. Artifact: Arcane Runeblade Sword
 def build_artifact_sword():
     clear_scene()
     m_hilt = make_mat("M_SwordHilt", (0.14, 0.12, 0.22), metallic=0.5, roughness=0.35)
@@ -242,7 +228,6 @@ def build_artifact_sword():
     qa_and_export("artifact_sword.glb")
 
 
-# 4. Artifact: Astral Halberd Spear
 def build_artifact_spear():
     clear_scene()
     m_shaft = make_mat("M_SpearShaft", (0.18, 0.12, 0.28), metallic=0.45, roughness=0.32)
@@ -258,7 +243,6 @@ def build_artifact_spear():
     qa_and_export("artifact_spear.glb")
 
 
-# 5. Enemy: Shadow Wisp
 def build_enemy_wisp():
     clear_scene()
     m_body = make_mat("M_WispDark", (0.10, 0.05, 0.18), metallic=0.2, roughness=0.4)
@@ -272,7 +256,6 @@ def build_enemy_wisp():
     qa_and_export("enemy_wisp.glb")
 
 
-# 6. Enemy: Runic Sentinel Construct
 def build_enemy_sentinel():
     clear_scene()
     m_stone = make_mat("M_SentinelStone", (0.24, 0.26, 0.34), metallic=0.3, roughness=0.65)
@@ -290,7 +273,6 @@ def build_enemy_sentinel():
     qa_and_export("enemy_sentinel.glb")
 
 
-# 7. Boss: Malakor, The Rift Archmage
 def build_boss_malakor():
     clear_scene()
     m_obsidian = make_mat("M_MalakorObsidian", (0.09, 0.06, 0.14), metallic=0.45, roughness=0.35)
@@ -310,7 +292,6 @@ def build_boss_malakor():
     qa_and_export("boss_malakor.glb")
 
 
-# 8. Destructible Props (Pillar, Arcane Tower/Cottage, Crystal Obelisk)
 def build_destructible_pillar():
     clear_scene()
     m_stone = make_mat("M_PillarStone", (0.58, 0.56, 0.62), metallic=0.05, roughness=0.72)
@@ -350,7 +331,10 @@ def build_destructible_obelisk():
 
 
 if __name__ == "__main__":
-    build_mage_character()
+    if not os.path.exists(os.path.join(OUT_DIR, "mage_character.glb")):
+        build_mage_character()
+    else:
+        print("[KEEP EXISTING] assets/models/mage_character.glb")
     build_staff("staff_base.glb", (0.32, 0.20, 0.12), (0.85, 0.70, 0.28), (0.28, 0.86, 1.0), ring_count=1)
     build_staff("staff_gilded.glb", (0.90, 0.76, 0.34), (1.0, 0.88, 0.45), (1.0, 0.84, 0.24), ring_count=2)
     build_staff("staff_void.glb", (0.10, 0.06, 0.14), (0.78, 0.18, 0.32), (0.95, 0.16, 0.42), ring_count=2)
@@ -363,4 +347,4 @@ if __name__ == "__main__":
     build_destructible_pillar()
     build_destructible_tower()
     build_destructible_obelisk()
-    print("ALL 13 BLENDER ASSETS GENERATED AND QA-VERIFIED.")
+    print("ALL BLENDER ASSETS READY AND QA-VERIFIED.")
