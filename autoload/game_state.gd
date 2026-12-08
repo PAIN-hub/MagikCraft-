@@ -22,7 +22,6 @@ const SPELL_ORDER: Array[String] = [
 	"singularity",
 ]
 
-# Required Mage Rank to unlock each spell (2 free at Rank 1: Fire & Frost)
 const SPELL_UNLOCK_RANK: Dictionary = {
 	"fire": 1,
 	"frost": 1,
@@ -35,7 +34,6 @@ const SPELL_UNLOCK_RANK: Dictionary = {
 	"singularity": 8,
 }
 
-# Artifacts (Base Staff is free; Sword & Spear unlock via Essence or Rank)
 const ARTIFACTS: Dictionary = {
 	"staff": {
 		"name": "Arcane Staff",
@@ -66,7 +64,6 @@ const ARTIFACTS: Dictionary = {
 	},
 }
 
-# Staff Styles (for customizing the Arcane Staff)
 const STAFF_STYLES: Dictionary = {
 	"base": {
 		"name": "Apprentice Ash",
@@ -96,24 +93,34 @@ const STAFF_STYLES: Dictionary = {
 
 const MAPS: Array[Dictionary] = [
 	{
-		"id": "hamlet",
-		"name": "Sunlit Arcane Hamlet",
-		"subtitle": "Golden-hour destructible mage village & ley-line plaza",
+		"id": "arcane_academy",
+		"name": "Arcane Academy",
+		"subtitle": "Golden-hour marble courtyard, mage towers & ley-line dais",
 	},
 	{
-		"id": "sky_ruins",
-		"name": "Shattered Sky Ruins",
-		"subtitle": "High-altitude floating monoliths & runic crystal obelisks",
+		"id": "forgotten_forest",
+		"name": "Forgotten Forest",
+		"subtitle": "Emerald twilight woods, ancient roots & glowing monoliths",
+	},
+	{
+		"id": "volcanic_wasteland",
+		"name": "Volcanic Wasteland",
+		"subtitle": "Scorched basalt craters, magma fissures & ember storms",
 	},
 	{
 		"id": "frozen_kingdom",
 		"name": "Frozen Kingdom",
-		"subtitle": "Snow-swept mountain sanctum & glacial crystal spires",
+		"subtitle": "Snow-swept mountain peaks, glacier spires & blizzard winds",
 	},
 	{
-		"id": "obsidian_citadel",
-		"name": "Obsidian Citadel",
-		"subtitle": "Volcanic sanctum of Malakor, The Rift Archmage",
+		"id": "ancient_ruins",
+		"name": "Ancient Ruins",
+		"subtitle": "Shattered sky arches, weathered stone columns & golden haze",
+	},
+	{
+		"id": "void_dimension",
+		"name": "Void Dimension",
+		"subtitle": "Abyssal crimson-violet sanctum of Malakor, The Rift Archmage",
 	},
 ]
 
@@ -121,7 +128,7 @@ const CHALLENGES: Array[Dictionary] = [
 	{
 		"id": "free_roam",
 		"name": "Free Arcane Arena",
-		"desc": "Explore, test hand-sign spells, smash structures, and battle roaming foes.",
+		"desc": "Explore, test cinematic hand-sign spells, smash structures, and battle foes.",
 		"reward": 50,
 	},
 	{
@@ -158,7 +165,7 @@ var equipped_staff_style: String = "base"
 var unlocked_weapons: Array[String] = ["staff"]
 var unlocked_staff_styles: Array[String] = ["base"]
 
-var current_map_id: String = "hamlet"
+var current_map_id: String = "arcane_academy"
 var current_challenge_id: String = "free_roam"
 var is_first_person: bool = false
 

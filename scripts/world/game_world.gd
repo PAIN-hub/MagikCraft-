@@ -15,6 +15,7 @@ func _ready() -> void:
 
 	spell_executor = SpellExecutor.new()
 	spell_executor.name = "SpellExecutor"
+	spell_executor.map_builder = map_builder
 	add_child(spell_executor)
 
 	camera_rig = CameraRig.new()
@@ -57,8 +58,8 @@ func _on_change_map(map_id: String) -> void:
 
 func _on_change_challenge(challenge_id: String) -> void:
 	GameState.current_challenge_id = challenge_id
-	if challenge_id == "boss_rush" and GameState.current_map_id != "obsidian_citadel":
-		GameState.current_map_id = "obsidian_citadel"
-		map_builder.build_map("obsidian_citadel")
+	if challenge_id == "boss_rush" and GameState.current_map_id != "void_dimension":
+		GameState.current_map_id = "void_dimension"
+		map_builder.build_map("void_dimension")
 	player.global_position = Vector3(0.0, 0.5, 10.0)
 	challenge_manager.start_challenge(challenge_id)
