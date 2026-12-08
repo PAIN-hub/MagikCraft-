@@ -106,6 +106,11 @@ const MAPS: Array[Dictionary] = [
 		"subtitle": "High-altitude floating monoliths & runic crystal obelisks",
 	},
 	{
+		"id": "frozen_kingdom",
+		"name": "Frozen Kingdom",
+		"subtitle": "Snow-swept mountain sanctum & glacial crystal spires",
+	},
+	{
 		"id": "obsidian_citadel",
 		"name": "Obsidian Citadel",
 		"subtitle": "Volcanic sanctum of Malakor, The Rift Archmage",
