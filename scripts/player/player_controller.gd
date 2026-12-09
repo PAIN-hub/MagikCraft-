@@ -20,8 +20,9 @@ var _blink_cd_left: float = 0.0
 var _invuln_timer: float = 0.0
 var _melee_cd_left: float = 0.0
 var _melee_combo: int = 0
+var _step_timer: float = 0.0
+var _spell_cooldowns: Dictionary = {}
 
-# Tap vs Hold Watch-Only Cinematic Casting
 var _is_holding_cast: bool = false
 var _hold_time: float = 0.0
 var _cinematic_triggered: bool = false
@@ -73,6 +74,10 @@ func set_first_person_visibility(is_fpp: bool) -> void:
 		var n := _visual_root.find_child(mesh_name, true, false) as Node3D
 		if n:
 			n.visible = not is_fpp
+
+
+func get_spell_cooldown_remaining(spell_id: String) -> float:
+	return float(_spell_cooldowns.get(spell_id, 0.0))
 
 
 func trigger_jump() -> void:
@@ -139,7 +144,13 @@ func trigger_normal_attack() -> void:
 
 	var fwd: Vector3 = -_visual_root.global_transform.basis.z.normalized()
 	if camera_rig:
-		fwd = camera_rig.get_flat_forward()
+		var lt: Node3D = camera_rig.get_locked_target()
+		if lt != null:
+			var flat_to := Vector3(lt.global_position.x - global_position.x, 0.0, lt.global_position.z - global_position.z)
+			if flat_to.length_squared() > 0.01:
+				fwd = flat_to.normalized()
+		else:
+			fwd = camera_rig.get_flat_forward()
 		_visual_root.rotation.y = atan2(-fwd.x, -fwd.z)
 
 	var hit_center: Vector3 = global_position + fwd * (reach * 0.55) + Vector3(0.0, 1.1, 0.0)
@@ -158,7 +169,10 @@ func trigger_normal_attack() -> void:
 
 
 func on_spell_button_down() -> void:
-	var spell_data: Dictionary = SpellDatabase.get_spell(GameState.selected_spell)
+	var sid: String = GameState.selected_spell
+	if get_spell_cooldown_remaining(sid) > 0.0:
+		return
+	var spell_data: Dictionary = SpellDatabase.get_spell(sid)
 	if GameState.player_mana < float(spell_data["mana"]):
 		return
 	_is_holding_cast = true
@@ -189,15 +203,17 @@ func _end_hold_cast_visuals() -> void:
 
 
 func _fire_selected_spell(is_supercharged: bool) -> void:
-	var spell_data: Dictionary = SpellDatabase.get_spell(GameState.selected_spell)
+	var sid: String = GameState.selected_spell
+	var spell_data: Dictionary = SpellDatabase.get_spell(sid)
 	var cost: float = float(spell_data["mana"])
 	if not GameState.consume_mana(cost):
 		return
+	_spell_cooldowns[sid] = 2.6 if is_supercharged else 0.95
 	var origin: Vector3 = global_position + Vector3(0.0, 1.45, 0.0)
 	var aim_dir: Vector3 = camera_rig.get_aim_direction() if camera_rig else -_visual_root.global_transform.basis.z.normalized()
 	_visual_root.rotation.y = atan2(-aim_dir.x, -aim_dir.z)
 	if spell_executor:
-		spell_executor.cast_spell(GameState.selected_spell, origin, aim_dir, is_supercharged)
+		spell_executor.cast_spell(sid, origin, aim_dir, is_supercharged)
 
 
 func take_damage(amount: float) -> void:
@@ -243,6 +259,12 @@ func _physics_process(delta: float) -> void:
 	_blink_cd_left = maxf(0.0, _blink_cd_left - delta)
 	_invuln_timer = maxf(0.0, _invuln_timer - delta)
 	_melee_cd_left = maxf(0.0, _melee_cd_left - delta)
+	for sid in _spell_cooldowns.keys():
+		var rem: float = float(_spell_cooldowns[sid]) - delta
+		if rem <= 0.0:
+			_spell_cooldowns.erase(sid)
+		else:
+			_spell_cooldowns[sid] = rem
 	GameState.regen_mana(delta)
 
 	if Input.is_action_just_pressed("jump"):
@@ -286,8 +308,16 @@ func _physics_process(delta: float) -> void:
 
 	move_and_slide()
 
+	var flat_speed: float = Vector2(velocity.x, velocity.z).length()
+	if is_on_floor() and flat_speed > 2.2:
+		_step_timer -= delta
+		if _step_timer <= 0.0:
+			_step_timer = 0.34
+			SfxManager.play_footstep()
+	else:
+		_step_timer = 0.08
+
 	if _animator:
-		var flat_speed: float = Vector2(velocity.x, velocity.z).length()
 		_animator.update_pose(delta, flat_speed, is_on_floor(), GameState.equipped_weapon)
 
 

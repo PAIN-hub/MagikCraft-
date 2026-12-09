@@ -1,20 +1,20 @@
 class_name CameraRig
 extends Node3D
 
-# CODM BR-style 3rd-person orbit camera + FPP toggle + Cinematic Hold-Cast & Boss Intro cameras
 @export var follow_rate: float = 14.0
 @export var tpp_arm_length: float = 4.6
 @export var tpp_shoulder_offset: Vector3 = Vector3(0.68, 1.72, 0.0)
 @export var fpp_eye_offset: Vector3 = Vector3(0.0, 1.62, -0.18)
 
 var target: Node3D
+var locked_target: Node3D
 var yaw: float = 0.0
 var pitch: float = -0.22
 var is_first_person: bool = false
 var _trauma: float = 0.0
 var _fov_target: float = 72.0
 
-var _cinematic_mode: String = "none" # "none", "hand_sign", "boss_intro"
+var _cinematic_mode: String = "none"
 var _cinematic_focus: Vector3 = Vector3.ZERO
 var _cinematic_timer: float = 0.0
 
@@ -40,16 +40,73 @@ func _ready() -> void:
 	_camera.name = "MainCamera"
 	_camera.fov = 72.0
 	_camera.near = 0.1
-	_camera.far = 260.0
+	_camera.far = 220.0
 	_camera.current = true
 	_spring_arm.add_child(_camera)
+
+	PerformanceManager.quality_changed.connect(_apply_quality_far_plane)
+	_apply_quality_far_plane(PerformanceManager.current_preset)
+
+
+func _apply_quality_far_plane(preset: String) -> void:
+	if _camera == null:
+		return
+	match preset:
+		"low":
+			_camera.far = 140.0
+		"high":
+			_camera.far = 300.0
+		_:
+			_camera.far = 220.0
 
 
 func get_camera() -> Camera3D:
 	return _camera
 
 
+func set_arm_length(dist: float) -> void:
+	tpp_arm_length = clampf(dist, 3.4, 6.8)
+	if not is_first_person and _spring_arm:
+		_spring_arm.spring_length = tpp_arm_length
+
+
+func get_locked_target() -> Node3D:
+	if is_instance_valid(locked_target) and locked_target.is_inside_tree():
+		return locked_target
+	locked_target = null
+	return null
+
+
+func clear_target_lock() -> void:
+	locked_target = null
+
+
+func toggle_target_lock() -> Node3D:
+	if get_locked_target() != null:
+		locked_target = null
+		return null
+	if not is_instance_valid(target):
+		return null
+	var best: Node3D = null
+	var best_dist: float = 28.0
+	for enemy in get_tree().get_nodes_in_group("enemies"):
+		if enemy is Node3D and is_instance_valid(enemy):
+			var d: float = target.global_position.distance_to(enemy.global_position)
+			if d < best_dist:
+				best_dist = d
+				best = enemy as Node3D
+	locked_target = best
+	if locked_target != null:
+		SfxManager.play_lock_on()
+	return locked_target
+
+
 func get_aim_direction() -> Vector3:
+	var lt: Node3D = get_locked_target()
+	if lt != null and is_instance_valid(target):
+		var origin: Vector3 = target.global_position + Vector3(0.0, 1.4, 0.0)
+		var aim_pt: Vector3 = lt.global_position + Vector3(0.0, 1.25, 0.0)
+		return (aim_pt - origin).normalized()
 	if _camera:
 		return -_camera.global_transform.basis.z.normalized()
 	return Vector3.FORWARD
@@ -68,6 +125,8 @@ func get_flat_right() -> Vector3:
 func apply_look_delta(dx: float, dy: float, sensitivity: float = 0.0055) -> void:
 	if _cinematic_mode != "none":
 		return
+	if get_locked_target() != null and absf(dx) > 18.0:
+		locked_target = null
 	yaw -= dx * sensitivity
 	var min_p: float = deg_to_rad(-72.0) if is_first_person else deg_to_rad(-55.0)
 	var max_p: float = deg_to_rad(72.0) if is_first_person else deg_to_rad(38.0)
@@ -133,7 +192,6 @@ func _process(delta: float) -> void:
 		var p_pos: Vector3 = target.global_position
 		var p_fwd: Vector3 = -target.global_transform.basis.z.normalized()
 		var p_right: Vector3 = target.global_transform.basis.x.normalized()
-		# Dramatic anime front-3/4 close-up orbit around mage weaving hand signs
 		var orbit: float = sin(_cinematic_timer * 2.2) * 0.45
 		var cam_goal: Vector3 = p_pos + p_fwd * 2.15 + p_right * (0.95 + orbit) + Vector3(0.0, 1.48, 0.0)
 		var look_goal: Vector3 = p_pos + Vector3(0.0, 1.38, 0.0)
@@ -153,7 +211,16 @@ func _process(delta: float) -> void:
 			_camera.look_at(look_goal, Vector3.UP)
 		return
 
-	# Standard CODM BR TPP / FPP follow
+	var lt: Node3D = get_locked_target()
+	if lt != null:
+		var to_t: Vector3 = lt.global_position - target.global_position
+		if to_t.length() > 34.0:
+			locked_target = null
+		else:
+			var desired_yaw: float = atan2(-to_t.x, -to_t.z)
+			yaw = lerp_angle(yaw, desired_yaw, 1.0 - exp(-9.0 * delta))
+			pitch = lerpf(pitch, -0.20, 1.0 - exp(-6.0 * delta))
+
 	var desired_pivot: Vector3 = target.global_position
 	var t: float = 1.0 - exp(-follow_rate * delta)
 	global_position = global_position.lerp(desired_pivot, t)
@@ -164,7 +231,6 @@ func _process(delta: float) -> void:
 	_pivot.rotation = Vector3(pitch, yaw, 0.0)
 	_spring_arm.spring_length = 0.0 if is_first_person else tpp_arm_length
 
-	# Additive trauma screen shake
 	if _trauma > 0.001:
 		var shake: float = _trauma * _trauma * 0.28
 		_camera.h_offset = randf_range(-shake, shake)

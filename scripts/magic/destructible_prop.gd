@@ -6,6 +6,7 @@ signal destroyed(prop: DestructibleProp)
 @export var max_hp: float = 65.0
 @export var debris_color: Color = Color(0.60, 0.58, 0.65)
 @export var debris_count: int = 10
+@export var max_debris_lifetime: float = 12.0
 
 var hp: float = 65.0
 var is_destroyed: bool = false
@@ -65,10 +66,11 @@ func shatter(impulse_origin: Vector3, impulse_strength: float) -> void:
 
 
 func _spawn_dust_burst() -> void:
+	var prof: Dictionary = PerformanceManager.get_profile()
 	var pts := GPUParticles3D.new()
 	pts.one_shot = true
 	pts.explosiveness = 0.92
-	pts.amount = 24
+	pts.amount = maxi(8, int(24.0 * float(prof["particle_ratio"])))
 	pts.lifetime = 1.1
 	var pmat := ParticleProcessMaterial.new()
 	pmat.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
@@ -95,10 +97,12 @@ func _spawn_dust_burst() -> void:
 
 func _spawn_debris(origin: Vector3, strength: float) -> void:
 	_clear_debris()
+	var prof: Dictionary = PerformanceManager.get_profile()
+	var count: int = maxi(4, int(float(debris_count) * float(prof["particle_ratio"])))
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = debris_color
 	mat.roughness = 0.65
-	for i in debris_count:
+	for i in count:
 		var chunk := RigidBody3D.new()
 		chunk.mass = 1.4
 		chunk.collision_layer = 8
@@ -127,6 +131,14 @@ func _spawn_debris(origin: Vector3, strength: float) -> void:
 		chunk.apply_central_impulse(dir.normalized() * strength * randf_range(0.8, 1.4))
 		chunk.apply_torque_impulse(Vector3(randf_range(-4, 4), randf_range(-4, 4), randf_range(-4, 4)))
 		_debris_nodes.append(chunk)
+
+	_schedule_debris_cleanup()
+
+
+func _schedule_debris_cleanup() -> void:
+	await get_tree().create_timer(max_debris_lifetime).timeout
+	if is_inside_tree() and is_destroyed:
+		_clear_debris()
 
 
 func rewind_restore() -> void:

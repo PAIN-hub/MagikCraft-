@@ -3,6 +3,7 @@ extends Node3D
 
 var camera_rig: CameraRig
 var spell_executor: SpellExecutor
+var map_builder: MapBuilder
 var _active_enemies: int = 0
 var _wave: int = 0
 var _destroyed_count: int = 0
@@ -26,12 +27,12 @@ func start_challenge(challenge_id: String) -> void:
 		"boss_rush":
 			_start_boss_fight()
 		_:
-			# Free Arcane Arena: spawn 2 light roaming foes to test combos & spells
-			_spawn_enemy("wisp", Vector3(-8.0, 0.5, -12.0))
-			_spawn_enemy("sentinel", Vector3(8.0, 0.5, -12.0))
+			_spawn_enemy("dummy", Vector3(0.0, 0.5, -7.5))
+			_spawn_enemy("warrior", Vector3(-9.5, 0.5, -13.0))
+			_spawn_enemy("wisp", Vector3(9.5, 0.5, -13.0))
 			GameState.challenge_status_changed.emit(
 				"FREE ARCANE ARENA",
-				"Practice hand-sign holds, blink-dash, and destructible magic",
+				"Test combos on the Combat Dummy, lock targets, and shatter ruins",
 				"Open Sandbox"
 			)
 
@@ -48,30 +49,40 @@ func _spawn_enemy(kind: String, pos: Vector3) -> void:
 	add_child(enemy)
 	enemy.global_position = pos
 	enemy.setup(kind, GameState.mage_rank)
-	enemy.defeated.connect(_on_enemy_defeated)
-	_active_enemies += 1
+	if kind != "dummy":
+		enemy.defeated.connect(_on_enemy_defeated)
+		_active_enemies += 1
 
 
 func _start_next_wave() -> void:
 	_wave += 1
 	if _wave > 3:
-		GameState.add_xp_and_essence(180, 180)
+		GameState.add_xp_and_essence(220, 220)
 		SfxManager.play_rank_up()
 		GameState.challenge_status_changed.emit(
 			"WAVE SURVIVAL CLEARED!",
-			"+180 XP & +180 Essence earned",
+			"+220 XP & +220 Essence earned",
 			"Victory"
 		)
 		return
-	var count: int = 2 + _wave
+
+	var wave_roster: Array[String] = []
+	if _wave == 1:
+		wave_roster = ["warrior", "wisp", "warrior"]
+	elif _wave == 2:
+		wave_roster = ["stalker", "pyromancer", "sentinel", "wisp"]
+	else:
+		wave_roster = ["elite", "sentinel", "pyromancer", "stalker", "warrior"]
+
+	var count: int = wave_roster.size()
 	for i in count:
 		var ang: float = float(i) * TAU / float(count)
-		var pos := Vector3(cos(ang) * 14.0, 0.5, sin(ang) * 14.0 - 4.0)
-		var kind: String = "sentinel" if (i % 2 == 0 and _wave >= 2) else "wisp"
-		_spawn_enemy(kind, pos)
+		var pos := Vector3(cos(ang) * 14.5, 0.5, sin(ang) * 14.5 - 4.0)
+		_spawn_enemy(wave_roster[i], pos)
+
 	GameState.challenge_status_changed.emit(
 		"WAVE SURVIVAL",
-		"Eliminate all corrupted constructs",
+		"Defeat all elemental constructs & elites",
 		"Wave %d / 3  (%d foes)" % [_wave, _active_enemies]
 	)
 
@@ -81,7 +92,7 @@ func _on_enemy_defeated(_enemy: EnemyBase) -> void:
 	if GameState.current_challenge_id == "wave_survival":
 		GameState.challenge_status_changed.emit(
 			"WAVE SURVIVAL",
-			"Eliminate all corrupted constructs",
+			"Defeat all elemental constructs & elites",
 			"Wave %d / 3  (%d left)" % [_wave, _active_enemies]
 		)
 		if _active_enemies == 0:
@@ -124,17 +135,17 @@ func _start_boss_fight() -> void:
 	var boss := BossMalakor.new()
 	add_child(boss)
 	boss.global_position = Vector3(0.0, 0.5, -14.0)
-	boss.setup(GameState.mage_rank, spell_executor)
+	boss.setup(GameState.mage_rank, spell_executor, map_builder)
 	boss.boss_defeated.connect(func() -> void:
 		GameState.challenge_status_changed.emit(
 			"MALAKOR VANQUISHED!",
-			"+240 XP & +220 Essence earned",
+			"+320 XP & +280 Essence earned",
 			"Boss Defeated"
 		)
 	)
 	GameState.challenge_status_changed.emit(
 		"BOSS DUEL: MALAKOR",
-		"Watch for Phase 2 Rift Barrages!",
+		"3 Phases: Rift Barrages, Crimson Pillars & Void Cataclysm!",
 		"Boss Active"
 	)
 	if camera_rig:

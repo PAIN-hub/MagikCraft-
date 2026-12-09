@@ -35,6 +35,7 @@ func _ready() -> void:
 	challenge_manager.name = "ChallengeManager"
 	challenge_manager.camera_rig = camera_rig
 	challenge_manager.spell_executor = spell_executor
+	challenge_manager.map_builder = map_builder
 	add_child(challenge_manager)
 
 	hud = HudController.new()
@@ -51,6 +52,7 @@ func _ready() -> void:
 
 func _on_change_map(map_id: String) -> void:
 	GameState.current_map_id = map_id
+	camera_rig.clear_target_lock()
 	map_builder.build_map(map_id)
 	player.global_position = Vector3(0.0, 0.5, 10.0)
 	challenge_manager.start_challenge(GameState.current_challenge_id)
@@ -58,6 +60,7 @@ func _on_change_map(map_id: String) -> void:
 
 func _on_change_challenge(challenge_id: String) -> void:
 	GameState.current_challenge_id = challenge_id
+	camera_rig.clear_target_lock()
 	if challenge_id == "boss_rush" and GameState.current_map_id != "void_dimension":
 		GameState.current_map_id = "void_dimension"
 		map_builder.build_map("void_dimension")

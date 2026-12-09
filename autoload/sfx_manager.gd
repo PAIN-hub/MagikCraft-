@@ -1,10 +1,11 @@
 extends Node
 
-# Phase 5 & 7 Audio: Multi-layered procedural fantasy SFX & destruction audio synthesizer
+# Phase 5 & 7 Audio: Multi-layered procedural fantasy SFX, destruction & combat audio synthesizer
 var _player: AudioStreamPlayer
 var _gen: AudioStreamGenerator
 var _pb: AudioStreamGeneratorPlayback
 var _sample_rate: float = 22050.0
+var muted: bool = false
 
 
 func _ready() -> void:
@@ -21,8 +22,15 @@ func _ready() -> void:
 	_pb = _player.get_stream_playback() as AudioStreamGeneratorPlayback
 
 
+func toggle_mute() -> bool:
+	muted = not muted
+	if _player:
+		_player.volume_db = -80.0 if muted else -6.0
+	return muted
+
+
 func play_tone(freq_start: float, freq_end: float, duration: float = 0.16, noise_mix: float = 0.08) -> void:
-	if _pb == null:
+	if muted or _pb == null:
 		return
 	var frames: int = mini(int(duration * _sample_rate), _pb.get_frames_available())
 	if frames <= 0:
@@ -39,8 +47,7 @@ func play_tone(freq_start: float, freq_end: float, duration: float = 0.16, noise
 
 
 func play_destruction(heavy: bool = true) -> void:
-	# Multi-layered structural destruction: sub-bass crack + masonry crunch + cascading rubble shatter
-	if _pb == null:
+	if muted or _pb == null:
 		return
 	var dur: float = 0.36 if heavy else 0.24
 	var frames: int = mini(int(dur * _sample_rate), _pb.get_frames_available())
@@ -83,6 +90,22 @@ func play_spell_sfx(spell_id: String, is_super: bool = false) -> void:
 			play_tone(160.0, 42.0, 0.34, 0.32)
 		_:
 			play_cast(is_super)
+
+
+func play_footstep() -> void:
+	play_tone(135.0, 75.0, 0.045, 0.62)
+
+
+func play_hit_impact() -> void:
+	play_tone(280.0, 95.0, 0.08, 0.38)
+
+
+func play_lock_on() -> void:
+	play_tone(740.0, 1080.0, 0.09, 0.03)
+
+
+func play_boss_roar() -> void:
+	play_tone(150.0, 48.0, 0.42, 0.42)
 
 
 func play_melee() -> void:

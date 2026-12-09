@@ -9,6 +9,7 @@ var _map_root: Node3D
 var _world_env: WorldEnvironment
 var _sun: DirectionalLight3D
 var _sky_mat: ProceduralSkyMaterial
+var _ambient_pts: GPUParticles3D
 
 var _base_sky_top: Color = Color(0.18, 0.46, 0.86)
 var _base_sky_horizon: Color = Color(0.98, 0.78, 0.54)
@@ -16,6 +17,21 @@ var _base_fog_color: Color = Color(0.94, 0.82, 0.66)
 var _base_sun_color: Color = Color(1.0, 0.92, 0.76)
 var _base_sun_energy: float = 1.55
 var _sky_tween: Tween
+
+
+func _ready() -> void:
+	PerformanceManager.quality_changed.connect(_on_quality_changed)
+
+
+func _on_quality_changed(_preset: String) -> void:
+	var prof: Dictionary = PerformanceManager.get_profile()
+	if is_instance_valid(_sun):
+		_sun.shadow_enabled = bool(prof["shadows"])
+		_sun.directional_shadow_max_distance = float(prof["shadow_dist"])
+	if is_instance_valid(_world_env) and _world_env.environment:
+		_world_env.environment.glow_enabled = bool(prof["glow"])
+	if is_instance_valid(_ambient_pts):
+		_ambient_pts.amount = maxi(14, int(84.0 * float(prof["particle_ratio"])))
 
 
 func build_map(map_id: String) -> void:
@@ -226,6 +242,7 @@ func _build_arena_terrain(map_id: String) -> void:
 		cone.height = randf_range(5.5, 13.0)
 		mound.mesh = cone
 		mound.material_override = ridge_mat
+		mound.visibility_range_end = 135.0
 		mound.position = Vector3(cos(ang) * 41.0, cone.height * 0.42, sin(ang) * 41.0)
 		_map_root.add_child(mound)
 
@@ -269,6 +286,7 @@ func _build_biome_landmarks(map_id: String) -> void:
 			tc.height = 4.2
 			trunk.mesh = tc
 			trunk.material_override = trunk_mat
+			trunk.visibility_range_end = 110.0
 			trunk.position.y = 2.1
 			tree.add_child(trunk)
 			var crown := MeshInstance3D.new()
@@ -278,6 +296,7 @@ func _build_biome_landmarks(map_id: String) -> void:
 			cc.height = 5.4
 			crown.mesh = cc
 			crown.material_override = leaf_mat
+			crown.visibility_range_end = 110.0
 			crown.position.y = 5.6
 			tree.add_child(crown)
 			_map_root.add_child(tree)
@@ -313,6 +332,7 @@ func _build_biome_landmarks(map_id: String) -> void:
 			sm.height = 4.6
 			shard.mesh = sm
 			shard.material_override = crys_mat
+			shard.visibility_range_end = 120.0
 			shard.position = Vector3(cos(ang) * 26.0, 8.5 + float(i % 2) * 2.5, sin(ang) * 26.0)
 			shard.rotation_degrees = Vector3(12.0, float(i) * 40.0, 8.0)
 			_map_root.add_child(shard)
@@ -320,11 +340,11 @@ func _build_biome_landmarks(map_id: String) -> void:
 
 func _build_ambient_particles(map_id: String) -> void:
 	var prof: Dictionary = PerformanceManager.get_profile()
-	var pts := GPUParticles3D.new()
-	pts.name = "AmbientParticles"
-	pts.amount = maxi(18, int(84.0 * float(prof["particle_ratio"])))
-	pts.lifetime = 4.5
-	pts.position = Vector3(0.0, 8.0, 0.0)
+	_ambient_pts = GPUParticles3D.new()
+	_ambient_pts.name = "AmbientParticles"
+	_ambient_pts.amount = maxi(14, int(84.0 * float(prof["particle_ratio"])))
+	_ambient_pts.lifetime = 4.5
+	_ambient_pts.position = Vector3(0.0, 8.0, 0.0)
 
 	var pmat := ParticleProcessMaterial.new()
 	pmat.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
@@ -345,13 +365,13 @@ func _build_ambient_particles(map_id: String) -> void:
 		_:
 			pmat.gravity = Vector3(0.0, 0.40, 0.0)
 			pmat.color = Color(0.60, 0.90, 1.0, 0.72)
-	pts.process_material = pmat
+	_ambient_pts.process_material = pmat
 
 	var draw_mesh := SphereMesh.new()
 	draw_mesh.radius = 0.075
 	draw_mesh.height = 0.15
-	pts.draw_pass_1 = draw_mesh
-	_map_root.add_child(pts)
+	_ambient_pts.draw_pass_1 = draw_mesh
+	_map_root.add_child(_ambient_pts)
 
 
 func _build_destructible_props(map_id: String) -> void:
