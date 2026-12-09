@@ -151,28 +151,41 @@ func trigger_dash_fov() -> void:
 		_fov_target = 72.0
 
 
+func _exit_tree() -> void:
+	Engine.time_scale = 1.0
+
+
 func start_hand_sign_cinematic(seal_banner: String) -> void:
 	_cinematic_mode = "hand_sign"
 	_cinematic_timer = 0.0
-	_fov_target = 54.0
+	_fov_target = 44.0
+	Engine.time_scale = 0.55
 	GameState.cinematic_mode_changed.emit(true, seal_banner)
 
 
-func end_hand_sign_cinematic() -> void:
+func end_hand_sign_cinematic(did_release: bool = false) -> void:
 	if _cinematic_mode == "hand_sign":
 		_cinematic_mode = "none"
-		_fov_target = 72.0
+		Engine.time_scale = 1.0
 		_camera.rotation.z = 0.0
 		GameState.cinematic_mode_changed.emit(false, "")
+		if did_release:
+			_fov_target = 82.0
+			add_trauma(0.36)
+			await get_tree().create_timer(0.16, true, false, true).timeout
+			if is_inside_tree() and _cinematic_mode == "none":
+				_fov_target = 72.0
+		else:
+			_fov_target = 72.0
 
 
 func play_boss_intro_cinematic(boss_pos: Vector3, banner_text: String, duration: float = 2.6) -> void:
 	_cinematic_mode = "boss_intro"
 	_cinematic_focus = boss_pos
 	_cinematic_timer = 0.0
-	_fov_target = 56.0
+	_fov_target = 50.0
 	GameState.cinematic_mode_changed.emit(true, banner_text)
-	await get_tree().create_timer(duration).timeout
+	await get_tree().create_timer(duration, true, false, true).timeout
 	if not is_inside_tree():
 		return
 	_cinematic_mode = "none"
@@ -185,30 +198,38 @@ func _process(delta: float) -> void:
 	if not is_instance_valid(target):
 		return
 
-	_camera.fov = lerpf(_camera.fov, _fov_target, 1.0 - exp(-10.0 * delta))
+	var rt_delta: float = delta / maxf(Engine.time_scale, 0.05)
+	_camera.fov = lerpf(_camera.fov, _fov_target, 1.0 - exp(-10.0 * rt_delta))
 
 	if _cinematic_mode == "hand_sign":
-		_cinematic_timer += delta
+		_cinematic_timer += rt_delta
 		var p_pos: Vector3 = target.global_position
-		var p_fwd: Vector3 = -target.global_transform.basis.z.normalized()
-		var p_right: Vector3 = target.global_transform.basis.x.normalized()
-		var orbit: float = sin(_cinematic_timer * 2.2) * 0.45
-		var cam_goal: Vector3 = p_pos + p_fwd * 2.15 + p_right * (0.95 + orbit) + Vector3(0.0, 1.48, 0.0)
-		var look_goal: Vector3 = p_pos + Vector3(0.0, 1.38, 0.0)
-		_camera.global_position = _camera.global_position.lerp(cam_goal, 1.0 - exp(-9.0 * delta))
+		var p_fwd: Vector3 = target.call("get_facing_forward") if target.has_method("get_facing_forward") else -target.global_transform.basis.z.normalized()
+		var p_right: Vector3 = target.call("get_facing_right") if target.has_method("get_facing_right") else target.global_transform.basis.x.normalized()
+		var beat: float = clampf(_cinematic_timer / 1.35, 0.0, 1.0)
+		var push_dist: float = lerpf(2.55, 1.72, beat)
+		var side_arc: float = lerpf(1.25, -0.58, beat) + sin(_cinematic_timer * 2.6) * 0.14
+		var sway_y: float = sin(_cinematic_timer * 3.1) * 0.045
+		var cam_goal: Vector3 = p_pos + p_fwd * push_dist + p_right * side_arc + Vector3(0.0, lerpf(1.24, 1.44, beat) + sway_y, 0.0)
+		var look_goal: Vector3 = p_pos + p_fwd * 0.18 + Vector3(0.0, 1.42, 0.0)
+		_camera.global_position = _camera.global_position.lerp(cam_goal, 1.0 - exp(-8.5 * rt_delta))
 		if (_camera.global_position - look_goal).length_squared() > 0.01:
 			_camera.look_at(look_goal, Vector3.UP)
-			_camera.rotation.z = deg_to_rad(-6.5)
+			_camera.rotation.z = deg_to_rad(lerpf(-5.5, 3.2, beat))
 		return
 
 	if _cinematic_mode == "boss_intro":
-		_cinematic_timer += delta
-		var angle: float = _cinematic_timer * 0.65
-		var cam_goal: Vector3 = _cinematic_focus + Vector3(sin(angle) * 7.5, 3.2, cos(angle) * 7.5)
-		var look_goal: Vector3 = _cinematic_focus + Vector3(0.0, 2.2, 0.0)
-		_camera.global_position = _camera.global_position.lerp(cam_goal, 1.0 - exp(-6.0 * delta))
+		_cinematic_timer += rt_delta
+		var crane: float = clampf(_cinematic_timer / 2.4, 0.0, 1.0)
+		var angle: float = -0.55 + crane * 1.45
+		var radius: float = lerpf(8.2, 6.4, crane)
+		var height: float = lerpf(1.85, 4.15, crane)
+		var cam_goal: Vector3 = _cinematic_focus + Vector3(sin(angle) * radius, height, cos(angle) * radius)
+		var look_goal: Vector3 = _cinematic_focus + Vector3(0.0, lerpf(1.8, 2.55, crane), 0.0)
+		_camera.global_position = _camera.global_position.lerp(cam_goal, 1.0 - exp(-6.5 * rt_delta))
 		if (_camera.global_position - look_goal).length_squared() > 0.01:
 			_camera.look_at(look_goal, Vector3.UP)
+			_camera.rotation.z = deg_to_rad(lerpf(-3.0, 1.5, crane))
 		return
 
 	var lt: Node3D = get_locked_target()

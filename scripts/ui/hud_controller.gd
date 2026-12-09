@@ -28,6 +28,7 @@ var _spell_buttons: Dictionary = {}
 var _cine_top: ColorRect
 var _cine_bottom: ColorRect
 var _cine_label: Label
+var _cine_tween: Tween
 var _toast_label: Label
 
 var _armory_panel: PanelContainer
@@ -107,16 +108,18 @@ func _build_hud() -> void:
 	add_child(root)
 
 	_cine_top = ColorRect.new()
-	_cine_top.color = Color(0.02, 0.02, 0.05, 0.94)
+	_cine_top.color = Color(0.01, 0.01, 0.03, 0.96)
 	_cine_top.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	_cine_top.custom_minimum_size = Vector2(0, 62)
+	_cine_top.offset_top = 0
+	_cine_top.offset_bottom = 0
 	_cine_top.visible = false
 	root.add_child(_cine_top)
 
 	_cine_bottom = ColorRect.new()
-	_cine_bottom.color = Color(0.02, 0.02, 0.05, 0.94)
+	_cine_bottom.color = Color(0.01, 0.01, 0.03, 0.96)
 	_cine_bottom.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	_cine_bottom.offset_top = -68
+	_cine_bottom.offset_top = 0
+	_cine_bottom.offset_bottom = 0
 	_cine_bottom.visible = false
 	root.add_child(_cine_bottom)
 
@@ -643,9 +646,27 @@ func _on_boss_hud(active: bool, boss_name: String, hp_ratio: float, phase: int) 
 
 
 func _on_cinematic_mode(active: bool, banner_text: String) -> void:
-	_cine_top.visible = active
-	_cine_bottom.visible = active
-	_cine_label.text = banner_text
+	if _cine_tween and _cine_tween.is_valid():
+		_cine_tween.kill()
+	_cine_tween = create_tween().set_parallel(true)
+	_cine_tween.set_ignore_time_scale(true)
+	_cine_tween.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	if active:
+		_cine_top.visible = true
+		_cine_bottom.visible = true
+		_cine_label.text = banner_text
+		_cine_label.modulate.a = 0.0
+		_cine_tween.tween_property(_cine_top, "offset_bottom", 66.0, 0.28)
+		_cine_tween.tween_property(_cine_bottom, "offset_top", -74.0, 0.28)
+		_cine_tween.tween_property(_cine_label, "modulate:a", 1.0, 0.24)
+	else:
+		_cine_tween.tween_property(_cine_top, "offset_bottom", 0.0, 0.22)
+		_cine_tween.tween_property(_cine_bottom, "offset_top", 0.0, 0.22)
+		_cine_tween.tween_property(_cine_label, "modulate:a", 0.0, 0.16)
+		_cine_tween.chain().tween_callback(func() -> void:
+			_cine_top.visible = false
+			_cine_bottom.visible = false
+		)
 
 
 func _show_toast(msg: String) -> void:

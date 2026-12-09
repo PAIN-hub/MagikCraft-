@@ -27,6 +27,7 @@ var _is_holding_cast: bool = false
 var _hold_time: float = 0.0
 var _cinematic_triggered: bool = false
 var _cast_ring_node: MeshInstance3D
+var _cast_rim_light: OmniLight3D
 
 
 func _ready() -> void:
@@ -53,6 +54,7 @@ func _ready() -> void:
 
 	var model_inst := MAGE_MODEL.instantiate() as Node3D
 	if model_inst:
+		model_inst.rotation.y = PI
 		_visual_root.add_child(model_inst)
 		_animator = CharacterAnimationController.new()
 		add_child(_animator)
@@ -65,6 +67,18 @@ func _ready() -> void:
 func _on_weapon_changed(_weapon_id: String, _style_id: String) -> void:
 	if _animator:
 		_animator.equip_weapon_scene(GameState.get_active_weapon_model_path())
+
+
+func get_facing_forward() -> Vector3:
+	if _visual_root:
+		return -_visual_root.global_transform.basis.z.normalized()
+	return -global_transform.basis.z.normalized()
+
+
+func get_facing_right() -> Vector3:
+	if _visual_root:
+		return _visual_root.global_transform.basis.x.normalized()
+	return global_transform.basis.x.normalized()
 
 
 func set_first_person_visibility(is_fpp: bool) -> void:
@@ -185,21 +199,24 @@ func on_spell_button_up() -> void:
 		return
 	_is_holding_cast = false
 	var was_super: bool = _cinematic_triggered
-	_end_hold_cast_visuals()
+	_end_hold_cast_visuals(was_super)
 	if not was_super and _animator:
 		_animator.trigger_cast_quick()
 	_fire_selected_spell(was_super)
 
 
-func _end_hold_cast_visuals() -> void:
+func _end_hold_cast_visuals(did_release: bool = false) -> void:
 	_cinematic_triggered = false
 	if _animator:
 		_animator.set_hand_sign_active(false)
 	if camera_rig:
-		camera_rig.end_hand_sign_cinematic()
+		camera_rig.end_hand_sign_cinematic(did_release)
 	if is_instance_valid(_cast_ring_node):
 		_cast_ring_node.queue_free()
 		_cast_ring_node = null
+	if is_instance_valid(_cast_rim_light):
+		_cast_rim_light.queue_free()
+		_cast_rim_light = null
 
 
 func _fire_selected_spell(is_supercharged: bool) -> void:
@@ -273,10 +290,12 @@ func _physics_process(delta: float) -> void:
 		trigger_blink_dash()
 
 	if _is_holding_cast:
-		_hold_time += delta
-		if not _cinematic_triggered and _hold_time >= 0.25:
+		var rt_delta: float = delta / maxf(Engine.time_scale, 0.05)
+		_hold_time += rt_delta
+		if not _cinematic_triggered and _hold_time >= 0.22:
 			_cinematic_triggered = true
 			var sdata: Dictionary = SpellDatabase.get_spell(GameState.selected_spell)
+			var scol: Color = sdata["color"]
 			SfxManager.play_hand_sign()
 			if _animator:
 				_animator.set_hand_sign_active(true)
@@ -285,11 +304,21 @@ func _physics_process(delta: float) -> void:
 			if spell_executor:
 				_cast_ring_node = spell_executor.spawn_magic_circle(
 					global_position + Vector3(0.0, 0.14, 0.0),
-					sdata["color"],
-					2.2,
+					scol,
+					2.4,
 					2.4,
 					false
 				)
+				if spell_executor.map_builder:
+					spell_executor.map_builder.sync_sky_for_spell(scol, 1.5, 0.55)
+			_cast_rim_light = OmniLight3D.new()
+			_cast_rim_light.light_color = scol
+			_cast_rim_light.light_energy = 4.2
+			_cast_rim_light.omni_range = 6.5
+			_visual_root.add_child(_cast_rim_light)
+			_cast_rim_light.position = Vector3(0.0, 1.42, -0.82)
+		if _cinematic_triggered and is_instance_valid(_cast_rim_light):
+			_cast_rim_light.light_energy = 3.8 + sin(_hold_time * 14.0) * 1.4
 		if _cinematic_triggered and _hold_time >= 1.65:
 			on_spell_button_up()
 
