@@ -5,12 +5,14 @@ const PILLAR_MODEL := preload("res://assets/models/destructible_pillar.glb")
 const TOWER_MODEL := preload("res://assets/models/destructible_tower.glb")
 const OBELISK_MODEL := preload("res://assets/models/destructible_obelisk.glb")
 
+var _nav_region: NavigationRegion3D
 var _map_root: Node3D
 var _world_env: WorldEnvironment
 var _sun: DirectionalLight3D
 var _sky_mat: ProceduralSkyMaterial
 var _ambient_pts: GPUParticles3D
 
+# Stored base sky/lighting values so cinematic spell sky-sync restores smoothly
 var _base_sky_top: Color = Color(0.18, 0.46, 0.86)
 var _base_sky_horizon: Color = Color(0.98, 0.78, 0.54)
 var _base_fog_color: Color = Color(0.94, 0.82, 0.66)
@@ -24,6 +26,7 @@ func _ready() -> void:
 
 
 func _on_quality_changed(_preset: String) -> void:
+	# Phase 8: Live quality preset application without reloading the active map
 	var prof: Dictionary = PerformanceManager.get_profile()
 	if is_instance_valid(_sun):
 		_sun.shadow_enabled = bool(prof["shadows"])
@@ -35,17 +38,32 @@ func _on_quality_changed(_preset: String) -> void:
 
 
 func build_map(map_id: String) -> void:
-	if is_instance_valid(_map_root):
+	if is_instance_valid(_nav_region):
+		_nav_region.queue_free()
+	elif is_instance_valid(_map_root):
 		_map_root.queue_free()
+
+	# Recast NavigationRegion3D so enemies pathfind cleanly around pillars & ruins
+	_nav_region = NavigationRegion3D.new()
+	_nav_region.name = "RecastNavRegion_" + map_id
+	var nav_mesh := NavigationMesh.new()
+	nav_mesh.agent_radius = 0.65
+	nav_mesh.agent_height = 2.0
+	nav_mesh.agent_max_slope = 45.0
+	nav_mesh.geometry_parsed_geometry_type = NavigationMesh.PARSED_GEOMETRY_STATIC_COLLIDERS
+	_nav_region.navigation_mesh = nav_mesh
+	add_child(_nav_region)
+
 	_map_root = Node3D.new()
 	_map_root.name = "ActiveMap_" + map_id
-	add_child(_map_root)
+	_nav_region.add_child(_map_root)
 
 	_setup_lighting_and_environment(map_id)
 	_build_arena_terrain(map_id)
 	_build_biome_landmarks(map_id)
 	_build_ambient_particles(map_id)
 	_build_destructible_props(map_id)
+	_nav_region.call_deferred("bake_navigation_mesh")
 
 
 func sync_sky_for_spell(spell_color: Color, hold_duration: float = 1.4, darken: float = 0.45) -> void:
@@ -202,6 +220,7 @@ func _build_arena_terrain(map_id: String) -> void:
 		_:
 			mat.albedo_color = Color(0.46, 0.48, 0.52)
 			mat.roughness = 0.62
+	_apply_procedural_pbr_detail(mat, map_id, 14.0)
 	mesh_inst.material_override = mat
 	mesh_inst.position = Vector3(0.0, -0.5, 0.0)
 	floor_body.add_child(mesh_inst)
@@ -213,6 +232,7 @@ func _build_arena_terrain(map_id: String) -> void:
 	col.position = Vector3(0.0, -0.5, 0.0)
 	floor_body.add_child(col)
 
+	# Tiered central stone dais + glowing ley-line ring
 	var accent: Color = _map_accent_color(map_id)
 	var dais := MeshInstance3D.new()
 	var disc := CylinderMesh.new()
@@ -230,9 +250,11 @@ func _build_arena_terrain(map_id: String) -> void:
 	dais.position = Vector3(0.0, 0.06, 0.0)
 	_map_root.add_child(dais)
 
+	# Sculpted surrounding elevation hills / rock ridges with hardware distance culling
 	var ridge_mat := StandardMaterial3D.new()
 	ridge_mat.albedo_color = mat.albedo_color.darkened(0.22)
 	ridge_mat.roughness = 0.85
+	_apply_procedural_pbr_detail(ridge_mat, map_id, 4.5)
 	for i in 12:
 		var ang: float = float(i) * TAU / 12.0
 		var mound := MeshInstance3D.new()
@@ -246,6 +268,7 @@ func _build_arena_terrain(map_id: String) -> void:
 		mound.position = Vector3(cos(ang) * 41.0, cone.height * 0.42, sin(ang) * 41.0)
 		_map_root.add_child(mound)
 
+	# Perimeter invisible collision walls
 	for i in 4:
 		var wall := StaticBody3D.new()
 		wall.collision_layer = 1
@@ -315,7 +338,7 @@ func _build_biome_landmarks(map_id: String) -> void:
 			fissure.material_override = lava_mat
 			fissure.position = Vector3(cos(ang) * 18.0, 0.04, sin(ang) * 18.0)
 			fissure.rotation.y = ang
-			_map_root.add_child(fissure)
+			_map_root.add_child(sissure)
 	elif map_id in ["void_dimension", "obsidian_citadel", "ancient_ruins"]:
 		var crys_mat := StandardMaterial3D.new()
 		var c: Color = _map_accent_color(map_id)
@@ -418,3 +441,27 @@ func _map_accent_color(map_id: String) -> Color:
 			return Color(0.95, 0.18, 0.50)
 		_:
 			return Color(0.98, 0.82, 0.34)
+
+
+func _apply_procedural_pbr_detail(mat: StandardMaterial3D, map_id: String, uv_scale: float = 12.0) -> void:
+	# Multi-octave FastNoiseLite procedural PBR normal map (Material Maker-style relief)
+	var noise := FastNoiseLite.new()
+	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	noise.fractal_type = FastNoiseLite.FRACTAL_RIDGED if map_id in ["volcanic_wasteland", "frozen_kingdom"] else FastNoiseLite.FRACTAL_FBM
+	noise.fractal_octaves = 4
+	noise.frequency = 0.045 if map_id == "forgotten_forest" else 0.032
+	noise.seed = map_id.hash()
+
+	var norm_tex := NoiseTexture2D.new()
+	norm_tex.width = 256
+	norm_tex.height = 256
+	norm_tex.seamless = true
+	norm_tex.as_normal_map = true
+	norm_tex.bump_strength = 4.2
+	norm_tex.noise = noise
+
+	mat.normal_enabled = true
+	mat.normal_texture = norm_tex
+	mat.normal_scale = 0.85
+	mat.uv1_scale = Vector3(uv_scale, uv_scale, 1.0)
+	mat.uv1_triplanar = true

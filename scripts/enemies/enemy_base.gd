@@ -27,6 +27,8 @@ var _hp_bar_root: Node3D
 var _base_scale: Vector3 = Vector3.ONE
 var _bob_phase: float = 0.0
 var _is_dead: bool = false
+var _nav_agent: NavigationAgent3D
+var _nav_repath_timer: float = 0.0
 
 
 func setup(kind: String, scale_rank: int = 1) -> void:
@@ -150,6 +152,14 @@ func setup(kind: String, scale_rank: int = 1) -> void:
 	if kind == "elite":
 		_add_elite_crown(cap_height + 0.35)
 
+	if kind != "dummy":
+		_nav_agent = NavigationAgent3D.new()
+		_nav_agent.name = "RecastNavAgent"
+		_nav_agent.path_desired_distance = 0.9
+		_nav_agent.target_desired_distance = 1.2
+		_nav_agent.path_max_distance = 2.0
+		add_child(_nav_agent)
+
 	_build_floating_hp_bar(cap_height + 0.55)
 
 
@@ -249,6 +259,7 @@ func take_damage(amount: float, from_pos: Vector3) -> void:
 
 	if hp <= 0.0:
 		if enemy_type == "dummy":
+			# Training dummy bursts with sparks and resets cleanly so player can keep practicing!
 			hp = max_hp
 			_update_hp_bar()
 			GameState.add_xp_and_essence(xp_reward, essence_reward)
@@ -343,6 +354,16 @@ func _physics_process(delta: float) -> void:
 
 	if dist > attack_range * 0.85:
 		var dir: Vector3 = flat.normalized()
+		if is_instance_valid(_nav_agent):
+			_nav_repath_timer -= delta
+			if _nav_repath_timer <= 0.0:
+				_nav_repath_timer = 0.25
+				_nav_agent.target_position = player.global_position
+			if not _nav_agent.is_navigation_finished():
+				var next_pt: Vector3 = _nav_agent.get_next_path_position()
+				var nav_flat := Vector3(next_pt.x - global_position.x, 0.0, next_pt.z - global_position.z)
+				if nav_flat.length_squared() > 0.04:
+					dir = nav_flat.normalized()
 		velocity.x = lerpf(velocity.x, dir.x * move_speed, 1.0 - exp(-6.0 * delta))
 		velocity.z = lerpf(velocity.z, dir.z * move_speed, 1.0 - exp(-6.0 * delta))
 	else:
@@ -353,6 +374,7 @@ func _physics_process(delta: float) -> void:
 	if _visual and enemy_type in ["wisp", "pyromancer"]:
 		_visual.position.y = sin(_bob_phase) * 0.18
 
+	# Stalker periodic blink-flank behind player
 	if enemy_type == "stalker":
 		_special_timer -= delta
 		if _special_timer <= 0.0 and dist > 3.5 and dist < 16.0:
@@ -404,6 +426,7 @@ func _perform_attack(player: Node3D) -> void:
 			if player.has_method("take_damage"):
 				player.call("take_damage", attack_damage)
 		"sentinel":
+			# Telegraphed Heavy Shield Slam AoE
 			var slam_pos: Vector3 = global_position
 			_spawn_telegraph_ring(slam_pos, 4.2, Color(1.0, 0.25, 0.25), 0.55)
 			await get_tree().create_timer(0.55).timeout
@@ -414,6 +437,7 @@ func _perform_attack(player: Node3D) -> void:
 				if player.has_method("take_damage"):
 					player.call("take_damage", attack_damage)
 		"pyromancer":
+			# Delayed Fire Pillar telegraph under player
 			var target_pos: Vector3 = player.global_position
 			_spawn_telegraph_ring(target_pos, 2.8, Color(1.0, 0.42, 0.10), 0.85)
 			await get_tree().create_timer(0.85).timeout
@@ -425,9 +449,11 @@ func _perform_attack(player: Node3D) -> void:
 				if player.has_method("take_damage"):
 					player.call("take_damage", attack_damage)
 		"elite":
+			# 3-Orb Arcane Fan Burst
 			for offset_i in [-1, 0, 1]:
 				_fire_orb(player, Color(0.98, 0.22, 0.52), float(offset_i) * 1.8)
 		_:
+			# Shadow Wisp single magenta orb
 			_fire_orb(player, Color(0.92, 0.22, 0.96), 0.0)
 
 

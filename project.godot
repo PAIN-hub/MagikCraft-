@@ -12,7 +12,7 @@ config_version=5
 
 config/name="MagikCraft 3D"
 config/description="Stylized Fantasy Arcane 3D Action RPG with Rigged Characters, Hand-Sign Cinematics, Destructible Magic, Artifacts, and Boss Battles."
-config/version="2.1.0"
+config/version="2.2.0"
 run/main_scene="res://scenes/main.tscn"
 config/features=PackedStringArray("4.7", "Mobile")
 config/icon="res://icon.svg"
@@ -66,10 +66,13 @@ pointing/emulate_touch_from_mouse=true
 [physics]
 
 common/physics_interpolation=true
+3d/physics_engine="Jolt Physics"
 
 [rendering]
 
 renderer/rendering_method="mobile"
 renderer/rendering_method.mobile="mobile"
 textures/vram_compression/import_etc2_astc=true
+textures/default_filters/anisotropic_filtering_level=2
+mesh_lod/lod_change/threshold_pixels=2.0
 environment/defaults/default_clear_color=Color(0.06, 0.08, 0.14, 1)

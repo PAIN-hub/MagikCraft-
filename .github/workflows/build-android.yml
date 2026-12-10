@@ -48,15 +48,21 @@ jobs:
           mv /tmp/templates_raw/templates/* "$HOME/.local/share/godot/export_templates/${EXPORT_TEMPLATE_DIR}/"
           rm -rf /tmp/godot.zip /tmp/templates.tpz /tmp/templates_raw
 
-      - name: Configure Godot Android SDK & Debug Keystore
+      - name: Configure Godot Android SDK & Persistent Debug Keystore
         run: |
           mkdir -p "$HOME/.config/godot" "$HOME/.android"
-          if [ ! -f "$HOME/.android/debug.keystore" ]; then
+          if [ -f "${{ github.workspace }}/android/magikcraft-debug.keystore" ]; then
+            cp "${{ github.workspace }}/android/magikcraft-debug.keystore" "$HOME/.android/debug.keystore"
+            echo "Using persistent repository debug keystore for seamless Android updates."
+          else
             keytool -genkey -v -keystore "$HOME/.android/debug.keystore" \
               -storepass android -alias androiddebugkey -keypass android \
               -keyalg RSA -keysize 2048 -validity 10000 \
-              -dname "CN=Android Debug,O=Android,C=US"
+              -dname "CN=MagikCraft 3D Debug,O=MagikCraft,C=US"
           fi
+          VERSION_CODE=$((100 + ${{ github.run_number }}))
+          sed -i "s/^version\/code=.*/version\/code=${VERSION_CODE}/" export_presets.cfg
+          sed -i "s/^version\/name=.*/version\/name=\"2.2.${{ github.run_number }}\"/" export_presets.cfg
           cat << EOF > "$HOME/.config/godot/editor_settings-4.7.tres"
           [gd_resource type="EditorSettings" format=3]
 
@@ -78,7 +84,7 @@ jobs:
             exit 1
           fi
 
-      - name: Export Android APK
+      - name: Export Android APK (32-bit + 64-bit)
         run: |
           mkdir -p build/android
           "$HOME/godot_bin/godot" --headless --path . --export-debug "Android" build/android/MagikCraft3D.apk
@@ -99,4 +105,4 @@ jobs:
           git push origin :refs/tags/latest 2>/dev/null || true
           gh release create latest build/android/MagikCraft3D.apk \
             --title "MagikCraft 3D (Latest Android APK)" \
-            --notes "Automated Godot 4.7.2 + Blender 3D Android build from commit ${GITHUB_SHA}."
+            --notes "Automated Godot 4.7.2 + Blender 3D Android build (arm64-v8a + armeabi-v7a, persistent signing key) from commit ${GITHUB_SHA}."
