@@ -47,7 +47,9 @@ func build_map(map_id: String) -> void:
 	_nav_region = NavigationRegion3D.new()
 	_nav_region.name = "RecastNavRegion_" + map_id
 	var nav_mesh := NavigationMesh.new()
-	nav_mesh.agent_radius = 0.65
+	nav_mesh.cell_size = 0.5
+	nav_mesh.cell_height = 0.5
+	nav_mesh.agent_radius = 1.0
 	nav_mesh.agent_height = 2.0
 	nav_mesh.agent_max_slope = 45.0
 	nav_mesh.geometry_parsed_geometry_type = NavigationMesh.PARSED_GEOMETRY_STATIC_COLLIDERS
@@ -63,7 +65,7 @@ func build_map(map_id: String) -> void:
 	_build_biome_landmarks(map_id)
 	_build_ambient_particles(map_id)
 	_build_destructible_props(map_id)
-	_nav_region.call_deferred("bake_navigation_mesh")
+	_schedule_async_nav_bake(_nav_region)
 
 
 func sync_sky_for_spell(spell_color: Color, hold_duration: float = 1.4, darken: float = 0.45) -> void:
@@ -338,7 +340,7 @@ func _build_biome_landmarks(map_id: String) -> void:
 			fissure.material_override = lava_mat
 			fissure.position = Vector3(cos(ang) * 18.0, 0.04, sin(ang) * 18.0)
 			fissure.rotation.y = ang
-			_map_root.add_child(sissure)
+			_map_root.add_child(fissure)
 	elif map_id in ["void_dimension", "obsidian_citadel", "ancient_ruins"]:
 		var crys_mat := StandardMaterial3D.new()
 		var c: Color = _map_accent_color(map_id)
@@ -443,25 +445,31 @@ func _map_accent_color(map_id: String) -> Color:
 			return Color(0.98, 0.82, 0.34)
 
 
+func _schedule_async_nav_bake(region: NavigationRegion3D) -> void:
+	# Defer Recast NavMesh baking to a background thread after the first frames render
+	await get_tree().create_timer(0.8).timeout
+	if is_instance_valid(region) and region.is_inside_tree():
+		region.bake_navigation_mesh(true)
+
+
 func _apply_procedural_pbr_detail(mat: StandardMaterial3D, map_id: String, uv_scale: float = 12.0) -> void:
-	# Multi-octave FastNoiseLite procedural PBR normal map (Material Maker-style relief)
+	# Fast mobile-safe FastNoiseLite PBR normal relief (64x64 non-seamless avoids mobile CPU stall)
 	var noise := FastNoiseLite.new()
-	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	noise.noise_type = FastNoiseLite.TYPE_VALUE_CUBIC
 	noise.fractal_type = FastNoiseLite.FRACTAL_RIDGED if map_id in ["volcanic_wasteland", "frozen_kingdom"] else FastNoiseLite.FRACTAL_FBM
-	noise.fractal_octaves = 4
-	noise.frequency = 0.045 if map_id == "forgotten_forest" else 0.032
+	noise.fractal_octaves = 2
+	noise.frequency = 0.08
 	noise.seed = map_id.hash()
 
 	var norm_tex := NoiseTexture2D.new()
-	norm_tex.width = 256
-	norm_tex.height = 256
-	norm_tex.seamless = true
+	norm_tex.width = 64
+	norm_tex.height = 64
+	norm_tex.seamless = false
 	norm_tex.as_normal_map = true
-	norm_tex.bump_strength = 4.2
+	norm_tex.bump_strength = 3.5
 	norm_tex.noise = noise
 
 	mat.normal_enabled = true
 	mat.normal_texture = norm_tex
-	mat.normal_scale = 0.85
+	mat.normal_scale = 0.75
 	mat.uv1_scale = Vector3(uv_scale, uv_scale, 1.0)
-	mat.uv1_triplanar = true
